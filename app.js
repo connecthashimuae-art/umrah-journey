@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   var U = window.UMRAH, STEPS = U.steps, MORE = U.more;
+  var AUDIO = window.UMRAH_AUDIO || {}, WORDS = window.UMRAH_WORDS || {}, playing = null;
   var KEY = 'umrah-journey-v1';
   var st = load();
   function load() {
@@ -28,8 +29,28 @@
   function words(ids) { var o = []; for (var i = 0; i < ids.length; i++) o.push(wordSvg(ids[i])); return o.join(' '); }
 
   // ---- book content ----
-  function renderBody(els, counter) {
-    var out = [], seenNum = {};
+  // Recordings are named <section id>-<nn>, counting the Arabic passages in a section.
+  // tools/build-audio.js uses the same numbering.
+  function sayAttrs(id) {
+    if (!AUDIO[id] || WORDS[id]) return '';
+    return ' data-say="' + id + '" role="button" tabindex="0" aria-label="Play Arabic recording" aria-pressed="' + (playing === id) + '"';
+  }
+  // With word times, each word is its own tap target: [start, end] in seconds, null for punctuation.
+  function tapWords(ids, id, from) {
+    var times = WORDS[id]; if (!times || !AUDIO[id]) return words(ids);
+    return ids.map(function (w, i) { return times[from + i] ? '<span class="w" data-word="' + id + ':' + (from + i) + '">' + wordSvg(w) + '</span>' : wordSvg(w); }).join(' ');
+  }
+  function arabic(e, id) {
+    var from = 0, all = WORDS[id] && AUDIO[id] ? '<button class="all" data-all="' + id + '" aria-label="Play the whole dua" aria-pressed="' + (playing === id) + '"></button>' : '';
+    return all + e.paras.map(function (p, i) {
+      var start = from; from += p.w.length;
+      var tail = (e.suffix && i === e.paras.length - 1) ? ' <bdi dir="ltr" class="mlin">' + esc(e.suffix) + '</bdi>' : '';
+      return '<div class="ar' + (p.c && !tail ? ' c' : '') + '" lang="ar">' + tapWords(p.w, id, start) + tail + '</div>';
+    }).join('');
+  }
+  function passageId(sec, n) { return sec + '-' + (n < 10 ? '0' : '') + n; }
+  function renderBody(els, sec) {
+    var out = [], seenNum = {}, nAr = 0;
     els.forEach(function (e) {
       if (e.t === 'h') out.push('<h3>' + esc(e.s) + '</h3>');
       else if (e.t === 'p') out.push('<p>' + esc(e.s) + '</p>');
@@ -38,15 +59,66 @@
         out.push('<p class="num"' + id + '>' + esc(e.s) + '</p>');
       }
       else if (e.t === 'img') out.push('<figure><img src="' + e.src + '" width="' + e.w + '" height="' + e.h + '" alt="" loading="lazy"></figure>');
-      else if (e.t === 'mix') out.push('<p class="mix">' + esc(e.pre) + ' <span class="arin">' + words(e.w) + '</span> ' + esc(e.post) + '</p>');
+      else if (e.t === 'mix') out.push('<p class="mix">' + esc(e.pre) + ' <span class="arin"' + sayAttrs(passageId(sec, ++nAr)) + '>' + tapWords(e.w, passageId(sec, nAr), 0) + '</span> ' + esc(e.post) + '</p>');
       else if (e.t === 'ar') {
-        e.paras.forEach(function (p, i) {
-          var tail = (e.suffix && i === e.paras.length - 1) ? ' <bdi dir="ltr" class="mlin">' + esc(e.suffix) + '</bdi>' : '';
-          out.push('<div class="ar' + (p.c && !tail ? ' c' : '') + '" lang="ar">' + words(p.w) + tail + '</div>');
-        });
+        var id = passageId(sec, ++nAr);
+        out.push('<div class="say"' + sayAttrs(id) + '>' + arabic(e, id) + '</div>');
       }
     });
     return '<div class="body ml">' + out.join('') + '</div>';
+  }
+
+  // ---- recordings ----
+  var player = new Audio(), wordTurn = 0;
+  player.addEventListener('ended', stopAudio);
+  function markPlaying() {
+    document.querySelectorAll('[data-say],[data-all]').forEach(function (el) { el.setAttribute('aria-pressed', String((el.dataset.say || el.dataset.all) === playing)); });
+    document.querySelectorAll('[data-word]').forEach(function (el) { el.classList.toggle('on', el.dataset.word === playing); });
+  }
+  // Plays one word out of the recording. Checked every frame, because 'timeupdate' is too slow to stop before the next word.
+  function playWord(key) {
+    var k = key.split(':'), t = WORDS[k[0]][k[1]], url = AUDIO[k[0]], started = false;
+    player.pause(); playing = key; markPlaying();
+    var turn = ++wordTurn;
+    player.src = url + '#t=' + t[0];
+    player.currentTime = t[0];
+    player.play().catch(function (err) {
+      if (err.name === 'AbortError' || turn !== wordTurn) return;
+      stopAudio(); toast('Could not play this recording');
+    });
+    (function watch() {
+      if (turn !== wordTurn || playing !== key) return;
+      var now = player.currentTime;
+      if (now >= t[0] - 0.05 && now < t[1]) started = true;
+      if (started && now >= t[1]) return stopAudio();
+      requestAnimationFrame(watch);
+    })();
+  }
+  function stopAudio() { playing = null; player.pause(); markPlaying(); }
+  function toggleAudio(id) {
+    if (playing === id) return stopAudio();
+    playing = id; player.src = AUDIO[id]; markPlaying();
+    player.play().catch(function (err) {
+      if (err.name === 'AbortError' || playing !== id) return;
+      stopAudio(); toast('Could not play this recording');
+    });
+  }
+  // Unlisted page (#/record) for the person recording: every passage with its file name.
+  function recordScreen() {
+    var total = 0, ready = 0, h = '';
+    STEPS.concat(MORE).forEach(function (s) {
+      var n = 0, head = '', part = '';
+      s.body.forEach(function (e) {
+        if (e.t === 'h' || e.t === 'n') head = e.s;
+        if (e.t !== 'ar' && e.t !== 'mix') return;
+        var id = passageId(s.id, ++n); total++; if (AUDIO[id]) ready++;
+        part += '<div class="rec"><b>' + id + '.m4a</b><span>' + (AUDIO[id] ? 'Recorded ✓' : 'Not recorded') + '</span></div>' + (head ? '<p>' + esc(head) + '</p>' : '') +
+          '<div class="say"' + sayAttrs(id) + '>' + (e.t === 'ar' ? arabic({ paras: e.paras }, id) : '<div class="ar c" lang="ar">' + words(e.w) + '</div>') + '</div>';
+      });
+      if (part) h += '<h3>' + esc(s.ml) + ' · ' + esc(s.en) + '</h3>' + part;
+    });
+    app.innerHTML = topbar('Recording list') + '<div class="page"><div><h1>Recording list</h1><div class="en">' + ready + ' of ' + total + ' recorded. Record each Arabic passage as its own file, in a quiet room, and save it with the name shown above it. Read only the Arabic. MP3 files are fine too (.mp3).</div></div><div class="body ml">' + h + '</div></div>';
+    window.scrollTo(0, 0);
   }
 
   // ---- helpers ----
@@ -104,7 +176,8 @@
     var h = topbar('Step ' + (i + 1) + ' of ' + STEPS.length) + '<div class="bar"><i style="width:' + Math.round((i + 1) / STEPS.length * 100) + '%"></i></div>';
     h += '<div class="page"><div><div class="kicker">' + esc(s.tag) + '</div><h1>' + esc(s.ml) + '</h1><div class="en">' + esc(s.en) + '</div></div>';
     if (s.counter) h += counter(s.counter);
-    h += renderBody(s.body) + '</div>';
+    if (s.counter === 'sai') h += lapDua(s);
+    h += renderBody(s.body, s.id) + '</div>';
     var next = STEPS[i + 1];
     h += '<div class="foot"><div class="in">';
     if (!d) h += '<button class="big" data-act="finish" data-id="' + s.id + '">' + CHECK + ' Finish step</button>';
@@ -131,12 +204,23 @@
       (note ? '<span class="note">' + note + '</span>' : '') +
       '<div class="cbtns">' + (c < 7 ? '<button class="go" data-act="count" data-k="' + kind + '">' + (kind === 'tawaf' ? 'Round ' : 'Lap ') + (c + 1) + ' done</button>' : '') +
       '<button class="un" data-act="uncount" data-k="' + kind + '">Undo</button></div></div></div>';
-    if (c < 7) h += '<button class="jump" data-act="jump" data-n="' + (c + 1) + '">' + (kind === 'tawaf' ? 'Show dua for round ' : 'Show dua for lap ') + (c + 1) + '</button>';
+    if (c < 7 && kind === 'tawaf') h += '<button class="jump" data-act="jump" data-n="' + (c + 1) + '">' + 'Show dua for round ' + (c + 1) + '</button>';
+    return h;
+  }
+  // The current lap's dua, shown right under the counter. It is the passage after the "(1)" to "(7)" line.
+  function lapDua(s) {
+    var lap = st[s.counter] + 1, nAr = 0, found = false, h = '';
+    s.body.forEach(function (e) {
+      if (e.t === 'n') found = e.s.replace(/\D/g, '') === String(lap);
+      if (e.t !== 'ar' && e.t !== 'mix') return;
+      var id = passageId(s.id, ++nAr);
+      if (found && !h) h = '<div class="body ml"><p class="num">Dua for lap ' + lap + '</p><div class="say"' + sayAttrs(id) + '>' + arabic(e, id) + '</div></div>';
+    });
     return h;
   }
   function moreScreen(id) {
     var s = MORE.find(function (m) { return m.id === id; }); if (!s) return home();
-    var h = topbar('') + '<div class="page"><div><h1>' + esc(s.ml) + '</h1><div class="en">' + esc(s.en) + '</div></div>' + renderBody(s.body) + '</div>';
+    var h = topbar('') + '<div class="page"><div><h1>' + esc(s.ml) + '</h1><div class="en">' + esc(s.en) + '</div></div>' + renderBody(s.body, s.id) + '</div>';
     app.innerHTML = h; window.scrollTo(0, 0);
   }
   function settings() {
@@ -144,6 +228,7 @@
     el.innerHTML = '<div class="box"><h2 style="margin:0;font-size:18px">Settings</h2>' +
       '<label for="nm">Your name</label><input id="nm" value="' + esc(st.name || '') + '" autocomplete="off">' +
       '<label>Arabic text size</label><div class="sz"><button data-act="smaller">A−</button><button data-act="larger">A+</button></div>' +
+      '<div style="font-size:12px;color:var(--muted)">Sa\'y, Madinah and farewell audio: computer voice (Piper) trained on the ClArTTS dataset, clartts.com, CC BY 4.0.</div>' +
       '<button class="danger" data-act="reset">Reset all progress</button><button class="big" data-act="close">Done</button></div>';
     document.body.appendChild(el);
     el.addEventListener('click', function (e) { if (e.target === el) close(); });
@@ -161,6 +246,9 @@
 
   // ---- actions ----
   document.addEventListener('click', function (e) {
+    var say = e.target.closest('[data-say]'); if (say) return toggleAudio(say.dataset.say);
+    var word = e.target.closest('[data-word]'); if (word) return playWord(word.dataset.word);
+    var all = e.target.closest('[data-all]'); if (all) return toggleAudio(all.dataset.all);
     var b = e.target.closest('[data-act]'); if (!b) return;
     var a = b.getAttribute('data-act');
     if (a === 'finish') {
@@ -178,14 +266,18 @@
     else if (a === 'hideinstall') { st.hideInstall = true; save(); route(); }
     else if (a === 'install' && deferred) { deferred.prompt(); deferred = null; }
   });
+  document.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-say]')) { e.preventDefault(); toggleAudio(e.target.dataset.say); }
+  });
   function keepScroll(fn) { var y = window.scrollY; fn(); window.scrollTo(0, y); }
   function route() {
     var h = location.hash || '#/', m;
     if ((m = h.match(/^#\/s\/(.+)$/))) stepScreen(m[1]);
     else if ((m = h.match(/^#\/m\/(.+)$/))) moreScreen(m[1]);
+    else if (h === '#/record') recordScreen();
     else home();
   }
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', function () { stopAudio(); route(); });
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
 })();

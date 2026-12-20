@@ -60,6 +60,16 @@ button{cursor:pointer}
 .mlin{font-family:"Noto Sans Malayalam",sans-serif;font-size:15px;white-space:nowrap;color:var(--ink)}
 .mix{line-height:1.7}.arin{display:inline-block;direction:rtl;font-size:var(--ar);line-height:1;margin:.5em 4px .6em}
 .arin svg{overflow:visible;vertical-align:-0.62em}
+.say{position:relative}[data-say]{cursor:pointer}
+.say[data-say]::before{content:"";position:absolute;z-index:1;left:12px;top:-18px;width:26px;height:26px;border-radius:13px;background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center/16px no-repeat}
+.say[aria-pressed=true]::before{background-color:#8A5A12;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M6 6h12v12H6z'/%3E%3C/svg%3E")}
+.say[data-say]{margin-top:24px}.say[aria-pressed=true] .ar{background:#FBEFC9;border-color:var(--gold)}
+.arin[data-say]{border-bottom:2px dotted var(--green)}.arin[aria-pressed=true]{background:#FBEFC9;border-radius:8px}
+.w{cursor:pointer;border-radius:8px}.w.on svg{background:#F6D67A;border-radius:8px}
+.all{position:absolute;z-index:1;left:4px;top:-26px;width:44px;height:44px;border:0;padding:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Ccircle cx='22' cy='22' r='14' fill='%230F5132'/%3E%3Cpath d='M18 15v14l11-7z' fill='white'/%3E%3C/svg%3E") center/44px no-repeat}
+.all[aria-pressed=true]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Ccircle cx='22' cy='22' r='14' fill='%238A5A12'/%3E%3Cpath d='M17 17h10v10H17z' fill='white'/%3E%3C/svg%3E")}
+.say:has(.all){margin-top:26px}.all[aria-pressed=true]~.ar{background:#FBEFC9;border-color:var(--gold)}
+.rec{display:flex;justify-content:space-between;gap:8px;margin-top:18px;font-size:14px}.rec b{font-family:ui-monospace,Consolas,monospace}.rec span{color:var(--muted)}
 figure{margin:8px 0 12px;text-align:center}figure img{max-width:100%;border-radius:10px;border:1px solid var(--line)}
 .foot{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(transparent,var(--sand) 22%);padding:18px 20px calc(env(safe-area-inset-bottom) + 16px)}
 .foot .in{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
@@ -93,6 +103,7 @@ figure{margin:8px 0 12px;text-align:center}figure img{max-width:100%;border-radi
 <svg id="sprite" width="0" height="0" style="position:absolute" aria-hidden="true"><defs></defs></svg>
 <div id="app"></div>
 <script src="data.js"></script>
+<script src="audio.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
