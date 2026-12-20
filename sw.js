@@ -1,0 +1,5 @@
+const CACHE='umrah-journey-v1';
+const FILES=["./", "index.html", "app.js", "data.js", "manifest.webmanifest", "assets/NotoSansMalayalam-Bold.woff2", "assets/NotoSansMalayalam-Regular.woff2", "assets/apple-touch-icon.png", "assets/icon-192.png", "assets/icon-512.png", "assets/icon-maskable-512.png", "assets/p18_0.jpg", "assets/p18_1.jpg", "assets/p20_0.jpg", "assets/p22_0.jpg", "assets/p23_0.jpg", "assets/p24_0.jpg", "assets/p24_1.jpg", "assets/p2_0.jpg", "assets/p5_0.jpg"];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
+self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||fetch(e.request).then(res=>{const copy=res.clone();caches.open(CACHE).then(c=>c.put(e.request,copy));return res;}).catch(()=>caches.match('index.html'))));});

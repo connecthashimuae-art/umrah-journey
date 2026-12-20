@@ -1,0 +1,17 @@
+{
+  "name": "Umrah Journey",
+  "short_name": "Umrah",
+  "description": "Step-by-step Umrah guide with duas, Tawaf and Sa'y counters. Works offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F3EC",
+  "theme_color": "#0F5132",
+  "lang": "ml",
+  "icons": [
+    {"src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
